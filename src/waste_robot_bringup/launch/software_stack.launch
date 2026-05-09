@@ -1,0 +1,85 @@
+<launch>
+
+  <!--
+    waste robot — full software stack
+
+    how to start the robot:
+      roslaunch waste_robot_bringup software_stack.launch
+
+    how to trigger emergency stop from terminal:
+      rostopic pub /emergency_stop std_msgs/String "STOP"
+
+    how to monitor robot state:
+      rostopic echo /system/current_state
+
+    tuning the driving speed and turning:
+      change linear_kp and angular_kp below and relaunch
+      start with low values (0.3 / 0.6) and increase until movement feels smooth
+      too high = robot overshoots and oscillates
+      too low  = robot moves too slowly and times out
+
+    camera mounting:
+      edit CAMERA_FORWARD, CAMERA_SIDEWAYS, CAMERA_HEIGHT, CAMERA_TILT_DEG
+      inside coordinate_converter.py before running
+
+    required pip packages on raspberry pi:
+      pip3 install VL53L0X pyserial
+  -->
+
+  <!-- tof sensor — reads distance from vl53l0x and publishes it -->
+  <node pkg="waste_control"
+        type="tof_sensor.py"
+        name="tof_sensor"
+        output="screen"
+        respawn="true"
+        respawn_delay="2">
+    <param name="rate"        value="10"/>
+    <param name="i2c_address" value="41"/>
+  </node>
+
+  <!-- coordinate converter — turns camera detections into robot frame positions -->
+  <node pkg="waste_control"
+        type="coordinate_converter.py"
+        name="coordinate_converter"
+        output="screen"
+        respawn="true"
+        respawn_delay="2"/>
+
+  <!-- ik arm controller — figures out joint angles to reach a target position -->
+  <node pkg="waste_control"
+        type="ik_arm_controller.py"
+        name="ik_arm_controller"
+        output="screen"
+        respawn="true"
+        respawn_delay="2"/>
+
+  <!-- stepper bridge — sends joint angles to the arm stm32 over serial -->
+  <node pkg="waste_control"
+        type="stepper_bridge.py"
+        name="stepper_serial_bridge"
+        output="screen"
+        respawn="true"
+        respawn_delay="2"/>
+
+  <!-- mecanum drive — converts velocity commands to wheel rpms over serial -->
+  <node pkg="waste_control"
+        type="mecanum_drive.py"
+        name="mecanum_drive_controller"
+        output="screen"
+        respawn="true"
+        respawn_delay="2"/>
+
+  <!-- state machine — the main brain that runs the whole pick and place cycle -->
+  <!-- required=true means if this crashes and cant restart, everything shuts down -->
+  <node pkg="waste_decision"
+        type="state_machine.py"
+        name="decision_layer_fsm"
+        output="screen"
+        respawn="true"
+        respawn_delay="3"
+        required="true">
+    <param name="linear_kp"  value="0.6"/>
+    <param name="angular_kp" value="1.2"/>
+  </node>
+
+</launch>
